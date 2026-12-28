@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cfBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="cfAccent" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#cfBg)" stroke="url(#cfAccent)" stroke-width="3" />
+  <path
+    d="M27 22C23.5 19.5 18 20.5 15.5 24.5C13 28.5 13 35.5 15.5 39.5C18 43.5 23.5 44.5 27 42"
+    stroke="#f8fafc"
+    stroke-width="4.6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M36 44V20H50M36 31.5H47"
+    stroke="url(#cfAccent)"
+    stroke-width="4.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
