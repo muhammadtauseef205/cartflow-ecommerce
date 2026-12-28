@@ -42,7 +42,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full bg-[#fafafa] font-sans text-zinc-950 selection:bg-indigo-500/25 dark:bg-[#09090b] dark:text-zinc-100">
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-[#fafafa] font-sans text-zinc-950 selection:bg-indigo-500/25 dark:bg-[#09090b] dark:text-zinc-100"
+      >
         <StoreProvider>{children}</StoreProvider>
       </body>
     </html>
