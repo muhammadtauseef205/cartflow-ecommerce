@@ -10,14 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  FREE_SHIPPING_THRESHOLD,
   PRODUCTS,
-  PROMO_CODES,
-  STANDARD_SHIPPING_FEE,
-  TAX_RATE,
   type Product,
   type PromoCode,
 } from "@/data/products";
+import { calculateCartTotals, validatePromoCode } from "@/lib/pricing";
 
 export type Theme = "dark" | "light";
 
@@ -288,62 +285,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [pushToast],
   );
 
-  const subtotal = useMemo(() => {
-    return cart.reduce((sum, item) => {
-      const product = PRODUCTS.find((p) => p.id === item.productId);
-      return sum + (product ? product.price * item.quantity : 0);
-    }, 0);
-  }, [cart]);
-
-  const cartCount = useMemo(
-    () => cart.reduce((sum, item) => sum + item.quantity, 0),
-    [cart],
-  );
-
-  const discount = useMemo(() => {
-    if (!promoCode || promoCode.type !== "percent") return 0;
-    if (promoCode.minSubtotal && subtotal < promoCode.minSubtotal) return 0;
-    return Number(((subtotal * promoCode.value) / 100).toFixed(2));
-  }, [promoCode, subtotal]);
-
-  const shipping = useMemo(() => {
-    if (subtotal === 0) return 0;
-    if (promoCode?.type === "shipping") return 0;
-    return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-  }, [promoCode, subtotal]);
-
-  const tax = useMemo(() => {
-    const taxable = Math.max(0, subtotal - discount);
-    return Number((taxable * TAX_RATE).toFixed(2));
-  }, [subtotal, discount]);
-
-  const total = useMemo(
-    () => Number((Math.max(0, subtotal - discount) + shipping + tax).toFixed(2)),
-    [subtotal, discount, shipping, tax],
+  const {
+    itemCount: cartCount,
+    subtotal,
+    discount,
+    shipping,
+    tax,
+    total,
+  } = useMemo(
+    () => calculateCartTotals(cart, PRODUCTS, promoCode),
+    [cart, promoCode],
   );
 
   const applyPromoCode = useCallback(
     (rawCode: string): { ok: boolean; message: string } => {
-      const cleaned = rawCode.trim().toUpperCase();
-      if (!cleaned) {
-        return { ok: false, message: "Enter a promo code first." };
+      const result = validatePromoCode(rawCode, subtotal);
+      if (!result.ok || !result.promo) {
+        return { ok: false, message: result.message };
       }
-      const match = PROMO_CODES.find((item) => item.code === cleaned);
-      if (!match) {
-        return {
-          ok: false,
-          message: "Invalid code. Try FLOW10, SAVE20, or FREESHIP.",
-        };
-      }
-      if (match.minSubtotal && subtotal < match.minSubtotal) {
-        return {
-          ok: false,
-          message: `${match.code} requires at least $${match.minSubtotal} in your cart.`,
-        };
-      }
-      setPromoCode(match);
-      pushToast(`Applied promo code ${match.code}`, "success");
-      return { ok: true, message: `${match.code} applied: ${match.label}` };
+      setPromoCode(result.promo);
+      pushToast(`Applied promo code ${result.promo.code}`, "success");
+      return { ok: true, message: result.message };
     },
     [subtotal, pushToast],
   );

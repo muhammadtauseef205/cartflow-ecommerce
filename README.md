@@ -1,5 +1,7 @@
 # CartFlow — Modern Hardware E-Commerce Storefront
 
+[![CI](https://github.com/muhammadtauseef205/cartflow-ecommerce/actions/workflows/ci.yml/badge.svg)](https://github.com/muhammadtauseef205/cartflow-ecommerce/actions/workflows/ci.yml)
+
 A responsive, full-featured e-commerce storefront built with **Next.js (App Router)**, **React**, **TypeScript**, and **Tailwind CSS**.
 
 ## Highlights
@@ -26,11 +28,14 @@ A responsive, full-featured e-commerce storefront built with **Next.js (App Rout
 | `SAVE20` | 20% off orders over $200 |
 | `FREESHIP` | Free express shipping |
 
-## Run Locally
+## Run Locally & Test
 
 ```bash
 npm install
-npm run dev
+npm test      # Run Vitest unit tests
+npm run lint  # Run ESLint
+npm run build # Build production bundle
+npm run dev   # Start local dev server
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
