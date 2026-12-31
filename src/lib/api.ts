@@ -1,8 +1,9 @@
 import type { Product } from "@/data/products";
 
-export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://cartflow-api-jet.vercel.app"
-).replace(/\/$/, "");
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(
+  /\/$/,
+  "",
+);
 
 export interface AuthUser {
   id: string;
