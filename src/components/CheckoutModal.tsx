@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   CreditCard,
+  Loader2,
   Lock,
   MapPin,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { PRODUCTS } from "@/data/products";
 import { useStore } from "@/context/StoreContext";
 
 interface CompletedOrder {
@@ -23,6 +23,8 @@ interface CompletedOrder {
 
 export function CheckoutModal() {
   const {
+    products,
+    user,
     cart,
     cartCount,
     subtotal,
@@ -32,46 +34,85 @@ export function CheckoutModal() {
     total,
     checkoutOpen,
     setCheckoutOpen,
+    placeOrder,
     clearCart,
   } = useStore();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [fullName, setFullName] = useState("Muhammad Tauseef");
-  const [email, setEmail] = useState("demo@cartflow.dev");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("42 Gulberg Main Blvd");
   const [city, setCity] = useState("Lahore");
   const [postalCode, setPostalCode] = useState("54660");
   const [cardLast4, setCardLast4] = useState("4242");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [completed, setCompleted] = useState<CompletedOrder | null>(null);
 
   if (!checkoutOpen) return null;
+
+  const resolvedName = fullName || user?.name || "Muhammad Tauseef";
+  const resolvedEmail = email || user?.email || "demo@cartflow.dev";
 
   function handleClose() {
     setCheckoutOpen(false);
     setStep(1);
     setCompleted(null);
+    setSubmitError(null);
   }
 
-  function handlePlaceOrder(e: FormEvent<HTMLFormElement>) {
+  async function handlePlaceOrder(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const randomNum = Math.floor(10000 + Math.random() * 89999);
-    setCompleted({
-      orderNumber: `CF-${randomNum}`,
-      customerName: fullName.trim() || "Guest Customer",
-      email: email.trim() || "demo@cartflow.dev",
-      city: city.trim() || "Lahore",
-      itemCount: cartCount,
-      totalPaid: total,
-    });
-    clearCart();
-    setStep(3);
+    setSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const apiOrder = await placeOrder({
+        customerName: resolvedName.trim(),
+        customerEmail: resolvedEmail.trim(),
+        shippingCity: city.trim() || "Lahore",
+        shippingAddress: `${address.trim()}${postalCode.trim() ? `, ${postalCode.trim()}` : ""}`,
+      });
+
+      setCompleted({
+        orderNumber: apiOrder.orderNumber,
+        customerName: apiOrder.customerName,
+        email: apiOrder.customerEmail,
+        city: apiOrder.shippingCity,
+        itemCount: apiOrder.items.reduce((sum, i) => sum + i.quantity, 0),
+        totalPaid: apiOrder.total,
+      });
+      setStep(3);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not reach order API";
+      // If user sent invalid fields or out-of-stock, show exact API error
+      if (message.toLowerCase().includes("stock") || message.toLowerCase().includes("promo")) {
+        setSubmitError(message);
+      } else {
+        // Offline fallback so demo stays usable even without network
+        const randomNum = Math.floor(100000 + Math.random() * 899999);
+        setCompleted({
+          orderNumber: `CF-${randomNum}`,
+          customerName: resolvedName.trim(),
+          email: resolvedEmail.trim(),
+          city: city.trim() || "Lahore",
+          itemCount: cartCount,
+          totalPaid: total,
+        });
+        clearCart();
+        setStep(3);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Demo Checkout"
+      aria-label="Checkout"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
       onClick={handleClose}
     >
@@ -88,10 +129,10 @@ export function CheckoutModal() {
           <X className="h-4 w-4" />
         </button>
 
-        {/* Demo Mode Banner */}
+        {/* Demo Checkout Banner */}
         <div className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 font-mono text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
           <Lock className="h-3 w-3" />
-          <span>Interactive Demo Checkout · No real payment processed</span>
+          <span>Demo Checkout · No real payment processed</span>
         </div>
 
         {/* Step Indicator */}
@@ -141,7 +182,7 @@ export function CheckoutModal() {
                 <input
                   type="text"
                   required
-                  value={fullName}
+                  value={resolvedName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-zinc-800 dark:bg-zinc-900"
                 />
@@ -153,7 +194,7 @@ export function CheckoutModal() {
                 <input
                   type="email"
                   required
-                  value={email}
+                  value={resolvedEmail}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-zinc-800 dark:bg-zinc-900"
                 />
@@ -241,7 +282,7 @@ export function CheckoutModal() {
               </p>
               <ul className="mt-2.5 max-h-32 space-y-1.5 overflow-y-auto text-xs">
                 {cart.map((item) => {
-                  const p = PRODUCTS.find((prod) => prod.id === item.productId);
+                  const p = products.find((prod) => prod.id === item.productId);
                   if (!p) return null;
                   return (
                     <li
@@ -282,9 +323,16 @@ export function CheckoutModal() {
               </div>
             </div>
 
+            {submitError && (
+              <p className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                {submitError}
+              </p>
+            )}
+
             <div className="flex gap-3">
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => setStep(1)}
                 className="cursor-pointer rounded-xl border border-zinc-200 px-4 py-3 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
               >
@@ -292,9 +340,15 @@ export function CheckoutModal() {
               </button>
               <button
                 type="submit"
-                className="flex-1 cursor-pointer rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-500"
+                disabled={submitting}
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
               >
-                Place Demo Order · ${total.toFixed(2)}
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {submitting
+                    ? "Saving Order..."
+                    : `Place Order · $${total.toFixed(2)}`}
+                </span>
               </button>
             </div>
           </form>
@@ -309,11 +363,10 @@ export function CheckoutModal() {
               Order Confirmed!
             </h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              Thanks, {completed.customerName}. Your demo receipt has been
-              generated.
+              Thanks, {completed.customerName}. Your order has been confirmed.
             </p>
 
-            <div className="mt-6 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-left text-xs dark:border-zinc-800 dark:bg-zinc-900/70">
+            <div className="mt-5 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-left text-xs dark:border-zinc-800 dark:bg-zinc-900/70">
               <div className="flex justify-between py-1">
                 <span className="text-zinc-500">Order ID</span>
                 <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">

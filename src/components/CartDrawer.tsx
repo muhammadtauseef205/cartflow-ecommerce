@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import {
   FREE_SHIPPING_THRESHOLD,
-  PRODUCTS,
   PROMO_CODES,
 } from "@/data/products";
 import { useStore } from "@/context/StoreContext";
@@ -21,6 +20,7 @@ import { ProductArtwork } from "@/components/ProductArtwork";
 
 export function CartDrawer() {
   const {
+    products,
     cart,
     cartOpen,
     setCartOpen,
@@ -143,7 +143,7 @@ export function CartDrawer() {
           ) : (
             <ul className="space-y-3.5">
               {cart.map((item) => {
-                const product = PRODUCTS.find((p) => p.id === item.productId);
+                const product = products.find((p) => p.id === item.productId);
                 if (!product) return null;
 
                 return (

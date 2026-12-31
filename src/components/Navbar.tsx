@@ -1,12 +1,25 @@
 "use client";
 
-import { Heart, Moon, Search, ShoppingBag, Sun, X } from "lucide-react";
+import Link from "next/link";
+import {
+  Heart,
+  Moon,
+  Package,
+  Search,
+  ShoppingBag,
+  Sun,
+  User,
+  X,
+} from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
 export function Navbar() {
   const {
     theme,
     toggleTheme,
+    user,
+    orders,
+    setOrdersOpen,
     cartCount,
     wishlist,
     setCartOpen,
@@ -59,6 +72,29 @@ export function Navbar() {
 
         {/* Actions */}
         <div className="flex items-center gap-2">
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setOrdersOpen(true)}
+              aria-label="Open account and order history"
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+            >
+              <Package className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {user.name.split(" ")[0]} ({orders.length})
+              </span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              aria-label="Log in"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-indigo-500/50 hover:text-indigo-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-indigo-400/50 dark:hover:text-indigo-300"
+            >
+              <User className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Log In</span>
+            </Link>
+          )}
+
           <button
             type="button"
             onClick={toggleTheme}

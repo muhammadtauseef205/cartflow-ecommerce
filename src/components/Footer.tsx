@@ -37,7 +37,16 @@ export function Footer() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 transition-colors hover:text-indigo-600 dark:hover:text-indigo-400"
           >
-            <span>GitHub Repo</span>
+            <span>Frontend Repo</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
+          <a
+            href="https://github.com/muhammadtauseef205/cartflow-api"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 transition-colors hover:text-indigo-600 dark:hover:text-indigo-400"
+          >
+            <span>Backend Repo</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
         </div>

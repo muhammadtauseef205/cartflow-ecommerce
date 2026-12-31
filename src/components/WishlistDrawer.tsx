@@ -1,12 +1,12 @@
 "use client";
 
 import { Heart, ShoppingBag, Trash2, X } from "lucide-react";
-import { PRODUCTS } from "@/data/products";
 import { useStore } from "@/context/StoreContext";
 import { ProductArtwork } from "@/components/ProductArtwork";
 
 export function WishlistDrawer() {
   const {
+    products,
     wishlist,
     wishlistOpen,
     setWishlistOpen,
@@ -17,7 +17,7 @@ export function WishlistDrawer() {
 
   if (!wishlistOpen) return null;
 
-  const savedProducts = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const savedProducts = products.filter((p) => wishlist.includes(p.id));
 
   return (
     <div

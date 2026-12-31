@@ -11,7 +11,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  PRODUCTS,
   PRODUCT_CATEGORIES,
   type Product,
   type ProductCategory,
@@ -174,7 +173,7 @@ function ProductCard({ product }: { product: Product }) {
 }
 
 export function ProductCatalog() {
-  const { searchQuery, setSearchQuery, wishlist } = useStore();
+  const { products, searchQuery, setSearchQuery, wishlist } = useStore();
   const [category, setCategory] = useState<ProductCategory>("All");
   const [priceRange, setPriceRange] = useState<PriceRange>("all");
   const [sortBy, setSortBy] = useState<SortOption>("featured");
@@ -184,7 +183,7 @@ export function ProductCatalog() {
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    const list = PRODUCTS.filter((product) => {
+    const list = products.filter((product) => {
       if (category !== "All" && product.category !== category) return false;
       if (inStockOnly && !product.inStock) return false;
       if (savedOnly && !wishlist.includes(product.id)) return false;
@@ -225,7 +224,7 @@ export function ProductCatalog() {
       });
     }
     return sorted;
-  }, [category, inStockOnly, savedOnly, priceRange, searchQuery, sortBy, wishlist]);
+  }, [category, inStockOnly, products, savedOnly, priceRange, searchQuery, sortBy, wishlist]);
 
   const hasActiveFilters =
     category !== "All" ||
@@ -312,8 +311,8 @@ export function ProductCatalog() {
           const isActive = category === cat;
           const count =
             cat === "All"
-              ? PRODUCTS.length
-              : PRODUCTS.filter((p) => p.category === cat).length;
+              ? products.length
+              : products.filter((p) => p.category === cat).length;
 
           return (
             <button
@@ -391,7 +390,7 @@ export function ProductCatalog() {
 
         <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="font-mono">
-            Showing {filteredProducts.length} of {PRODUCTS.length}
+            Showing {filteredProducts.length} of {products.length}
           </span>
           {hasActiveFilters && (
             <button

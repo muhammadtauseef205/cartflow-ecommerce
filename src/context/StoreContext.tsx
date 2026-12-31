@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -14,6 +15,20 @@ import {
   type Product,
   type PromoCode,
 } from "@/data/products";
+import {
+  clearServerCart,
+  createOrderApi,
+  fetchMyOrdersApi,
+  fetchProductsFromApi,
+  fetchServerCart,
+  loginUser,
+  logoutUser,
+  refreshSession,
+  registerUser,
+  upsertServerCartItem,
+  type ApiOrder,
+  type AuthUser,
+} from "@/lib/api";
 import { calculateCartTotals, validatePromoCode } from "@/lib/pricing";
 
 export type Theme = "dark" | "light";
@@ -35,6 +50,26 @@ export interface ToastMessage {
 interface StoreContextValue {
   theme: Theme;
   toggleTheme: () => void;
+  products: Product[];
+  authReady: boolean;
+  user: AuthUser | null;
+  isGuest: boolean;
+  enterGuestMode: () => void;
+  accessToken: string | null;
+  orders: ApiOrder[];
+  ordersLoading: boolean;
+  ordersOpen: boolean;
+  setOrdersOpen: (open: boolean) => void;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshOrders: () => Promise<void>;
+  placeOrder: (input: {
+    customerName: string;
+    customerEmail: string;
+    shippingCity: string;
+    shippingAddress: string;
+  }) => Promise<ApiOrder>;
   cart: CartItem[];
   wishlist: string[];
   promoCode: PromoCode | null;
@@ -70,6 +105,8 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const THEME_KEY = "cartflow-theme";
 const CART_KEY = "cartflow-cart";
 const WISHLIST_KEY = "cartflow-wishlist";
+const SESSION_HINT_KEY = "cartflow-has-session";
+const GUEST_MODE_KEY = "cartflow-guest-mode";
 
 const themeListeners = new Set<() => void>();
 const cartListeners = new Set<() => void>();
@@ -178,6 +215,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => EMPTY_WISHLIST,
   );
 
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+
   const [promoCode, setPromoCode] = useState<PromoCode | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
@@ -193,7 +239,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 2800);
+      }, 3000);
     },
     [],
   );
@@ -201,6 +247,169 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const hydrateUserData = useCallback(
+    async (token: string, currentCatalog: Product[]) => {
+      try {
+        const [serverCart, serverOrders] = await Promise.all([
+          fetchServerCart(token),
+          fetchMyOrdersApi(token),
+        ]);
+        setOrders(serverOrders.items);
+
+        if (serverCart.items.length > 0) {
+          const mapped: CartItem[] = serverCart.items.map((item) => {
+            const matched = currentCatalog.find((p) => p.id === item.productId);
+            const variant = matched?.variants.find(
+              (v) => v.name === item.variantName,
+            );
+            return {
+              key: `${item.productId}::${item.variantName}`,
+              productId: item.productId,
+              variantName: item.variantName,
+              variantHex: variant?.hex ?? matched?.variants[0]?.hex ?? "#6366f1",
+              quantity: item.quantity,
+            };
+          });
+          writeCart(mapped);
+        }
+      } catch {
+        // Keep local state if sync fails
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    async function boot() {
+      let catalog = PRODUCTS;
+      try {
+        const liveProducts = await fetchProductsFromApi();
+        if (active && liveProducts.length > 0) {
+          catalog = liveProducts;
+          setProducts(liveProducts);
+        }
+      } catch {
+        // Use fallback catalog if offline
+      }
+
+      let restored = false;
+      try {
+        const hasSessionHint =
+          window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+        if (hasSessionHint) {
+          const session = await refreshSession();
+          if (active) {
+            restored = true;
+            setUser(session.user);
+            setAccessToken(session.accessToken);
+            setIsGuest(false);
+            await hydrateUserData(session.accessToken, catalog);
+          }
+        }
+      } catch {
+        window.localStorage.removeItem(SESSION_HINT_KEY);
+      }
+
+      if (active && !restored) {
+        try {
+          if (window.sessionStorage.getItem(GUEST_MODE_KEY) === "1") {
+            setIsGuest(true);
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      if (active) {
+        setAuthReady(true);
+      }
+    }
+
+    void boot();
+    return () => {
+      active = false;
+    };
+  }, [hydrateUserData]);
+
+  const enterGuestMode = useCallback(() => {
+    try {
+      window.sessionStorage.setItem(GUEST_MODE_KEY, "1");
+    } catch {
+      // ignore storage errors
+    }
+    setIsGuest(true);
+  }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const session = await loginUser({ email, password });
+      setUser(session.user);
+      setAccessToken(session.accessToken);
+      setIsGuest(false);
+      try {
+        window.localStorage.setItem(SESSION_HINT_KEY, "1");
+        window.sessionStorage.removeItem(GUEST_MODE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      await hydrateUserData(session.accessToken, products);
+      pushToast(`Welcome back, ${session.user.name}`, "success");
+    },
+    [hydrateUserData, products, pushToast],
+  );
+
+  const signUp = useCallback(
+    async (name: string, email: string, password: string) => {
+      const session = await registerUser({ name, email, password });
+      setUser(session.user);
+      setAccessToken(session.accessToken);
+      setIsGuest(false);
+      try {
+        window.localStorage.setItem(SESSION_HINT_KEY, "1");
+        window.sessionStorage.removeItem(GUEST_MODE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      setOrders([]);
+      pushToast(`Welcome to CartFlow, ${session.user.name}!`, "success");
+    },
+    [pushToast],
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Clear local session even if cookie already expired
+    }
+    try {
+      window.localStorage.removeItem(SESSION_HINT_KEY);
+      window.sessionStorage.removeItem(GUEST_MODE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setUser(null);
+    setAccessToken(null);
+    setIsGuest(false);
+    setOrders([]);
+    pushToast("You have been signed out");
+  }, [pushToast]);
+
+  const refreshOrders = useCallback(async () => {
+    if (!accessToken) return;
+    setOrdersLoading(true);
+    try {
+      const res = await fetchMyOrdersApi(accessToken);
+      setOrders(res.items);
+    } catch {
+      pushToast("Could not load order history", "error");
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [accessToken, pushToast]);
 
   const toggleTheme = useCallback(() => {
     writeTheme(readTheme() === "dark" ? "light" : "dark");
@@ -216,11 +425,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const key = `${product.id}::${variant.name}`;
       const current = readCart();
       const existing = current.find((item) => item.key === key);
+      const nextQty = existing
+        ? Math.min(10, existing.quantity + quantity)
+        : quantity;
       const updated = existing
         ? current.map((item) =>
-            item.key === key
-              ? { ...item, quantity: Math.min(10, item.quantity + quantity) }
-              : item,
+            item.key === key ? { ...item, quantity: nextQty } : item,
           )
         : [
             ...current,
@@ -229,40 +439,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               productId: product.id,
               variantName: variant.name,
               variantHex: variant.hex,
-              quantity,
+              quantity: nextQty,
             },
           ];
       writeCart(updated);
+      if (accessToken) {
+        void upsertServerCartItem(accessToken, {
+          productId: product.id,
+          variantName: variant.name,
+          quantity: nextQty,
+        }).catch(() => {});
+      }
       pushToast(`Added ${product.name} (${variant.name}) to cart`, "success");
     },
-    [pushToast],
+    [accessToken, pushToast],
   );
 
-  const updateQuantity = useCallback((key: string, delta: number) => {
-    const current = readCart();
-    const updated = current
-      .map((item) =>
-        item.key === key
-          ? { ...item, quantity: Math.min(10, item.quantity + delta) }
-          : item,
-      )
-      .filter((item) => item.quantity > 0);
-    writeCart(updated);
-  }, []);
+  const updateQuantity = useCallback(
+    (key: string, delta: number) => {
+      const current = readCart();
+      const target = current.find((item) => item.key === key);
+      const nextQty = target
+        ? Math.min(10, Math.max(0, target.quantity + delta))
+        : 0;
+      const updated = current
+        .map((item) =>
+          item.key === key ? { ...item, quantity: nextQty } : item,
+        )
+        .filter((item) => item.quantity > 0);
+      writeCart(updated);
+      if (accessToken && target) {
+        void upsertServerCartItem(accessToken, {
+          productId: target.productId,
+          variantName: target.variantName,
+          quantity: nextQty,
+        }).catch(() => {});
+      }
+    },
+    [accessToken],
+  );
 
   const removeFromCart = useCallback(
     (key: string) => {
+      const target = readCart().find((item) => item.key === key);
       const updated = readCart().filter((item) => item.key !== key);
       writeCart(updated);
+      if (accessToken && target) {
+        void upsertServerCartItem(accessToken, {
+          productId: target.productId,
+          variantName: target.variantName,
+          quantity: 0,
+        }).catch(() => {});
+      }
       pushToast("Removed item from cart");
     },
-    [pushToast],
+    [accessToken, pushToast],
   );
 
   const clearCart = useCallback(() => {
     writeCart([]);
     setPromoCode(null);
-  }, []);
+    if (accessToken) {
+      void clearServerCart(accessToken).catch(() => {});
+    }
+  }, [accessToken]);
 
   const toggleWishlist = useCallback(
     (productId: string) => {
@@ -272,7 +512,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? current.filter((id) => id !== productId)
         : [...current, productId];
       writeWishlist(updated);
-      const product = PRODUCTS.find((p) => p.id === productId);
+      const product = products.find((p) => p.id === productId);
       if (product) {
         pushToast(
           exists
@@ -282,7 +522,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [pushToast],
+    [products, pushToast],
   );
 
   const {
@@ -293,8 +533,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     tax,
     total,
   } = useMemo(
-    () => calculateCartTotals(cart, PRODUCTS, promoCode),
-    [cart, promoCode],
+    () => calculateCartTotals(cart, products, promoCode),
+    [cart, products, promoCode],
   );
 
   const applyPromoCode = useCallback(
@@ -315,11 +555,60 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pushToast("Promo code removed");
   }, [pushToast]);
 
+  const placeOrder = useCallback(
+    async (input: {
+      customerName: string;
+      customerEmail: string;
+      shippingCity: string;
+      shippingAddress: string;
+    }) => {
+      const order = await createOrderApi(
+        {
+          customerName: input.customerName,
+          customerEmail: input.customerEmail,
+          shippingCity: input.shippingCity,
+          shippingAddress: input.shippingAddress,
+          promoCode: promoCode?.code,
+          items: cart.map((item) => ({
+            productId: item.productId,
+            variantName: item.variantName,
+            quantity: item.quantity,
+          })),
+        },
+        accessToken,
+      );
+
+      writeCart([]);
+      setPromoCode(null);
+      if (accessToken) {
+        setOrders((prev) => [order, ...prev]);
+      }
+      pushToast(`Order #${order.orderNumber} confirmed!`, "success");
+      return order;
+    },
+    [accessToken, cart, promoCode, pushToast],
+  );
+
   return (
     <StoreContext.Provider
       value={{
         theme,
         toggleTheme,
+        products,
+        authReady,
+        user,
+        isGuest,
+        enterGuestMode,
+        accessToken,
+        orders,
+        ordersLoading,
+        ordersOpen,
+        setOrdersOpen,
+        signIn,
+        signUp,
+        signOut,
+        refreshOrders,
+        placeOrder,
         cart,
         wishlist,
         promoCode,
